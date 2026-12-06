@@ -18,41 +18,26 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Gmail OAuth 2.0") {
+            Section("Gmail Account") {
                 HStack {
-                    Text("Connection Status")
+                    Text("Status")
                     Spacer()
                     if viewModel.isGmailConnected {
                         Label(viewModel.connectedEmail ?? viewModel.settings.gmailAddress, systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                     } else {
-                        Label("Disconnected", systemImage: "xmark.circle.fill")
+                        Label("Signed out", systemImage: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                TextField("Gmail Address", text: $viewModel.settings.gmailAddress)
-                TextField(
-                    "Google OAuth Client ID",
-                    text: $viewModel.settings.googleClientID,
-                    prompt: Text("123456789-xxxx.apps.googleusercontent.com")
-                )
-                SecureField(
-                    "Google OAuth Client Secret (Optional)",
-                    text: $viewModel.googleClientSecret,
-                    prompt: Text("GOCSPX-...")
-                )
-
                 HStack {
                     if viewModel.isGmailConnected {
-                        Button("Reconnect Gmail") {
-                            Task { await viewModel.connectGmail() }
-                        }
-                        Button("Disconnect", role: .destructive) {
+                        Button("Sign Out", role: .destructive) {
                             Task { await viewModel.disconnectGmail() }
                         }
                     } else {
-                        Button("Connect Gmail") {
+                        Button("Login with Google") {
                             if viewModel.settings.googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 showOAuthSetup = true
                             } else {
@@ -61,10 +46,6 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .disabled(viewModel.isBusy)
-
-                        Button("Setup Guide…") {
-                            showOAuthSetup = true
-                        }
                     }
                 }
 

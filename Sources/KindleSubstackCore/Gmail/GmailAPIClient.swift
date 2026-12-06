@@ -122,10 +122,21 @@ public actor GmailAPIClient {
         }
 
         let cleaned = HTMLCleaner.clean(html: htmlBody, plainTextFallback: plainBody)
+        let headersText = headers.map { "\($0.name): \($0.value)" }.joined(separator: "\n")
+        let platform = NewsletterFilter.detectPlatform(
+            sender: fromHeader,
+            headersText: headersText,
+            rawHTML: htmlBody
+        )
+        let hasListHeaders = headerValue("List-Unsubscribe", in: headers) != nil
+            || headerValue("List-Id", in: headers) != nil
+
         let promoCheck = NewsletterFilter.evaluate(
             subject: subject,
             plainTextBody: cleaned.plainText,
-            sender: fromHeader
+            sender: fromHeader,
+            platform: platform,
+            hasListHeaders: hasListHeaders
         )
 
         let (publication, author) = parsePublicationAndAuthor(from: fromHeader)
@@ -133,6 +144,7 @@ public actor GmailAPIClient {
         return NewsletterArticle(
             id: detail.id,
             threadId: detail.threadId ?? "",
+            platform: platform,
             publication: publication,
             author: author,
             title: subject,

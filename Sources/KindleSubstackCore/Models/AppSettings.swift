@@ -107,7 +107,25 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var effectiveGmailQuery: String {
         let trimmed = gmailQueryOverride.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { return trimmed }
-        return "substack.com newer_than:\(max(1, lookbackDays))d"
+        let sources = [
+            "substack.com",
+            "beehiiv.com",
+            "convertkit",
+            "kit.com",
+            "ck.page",
+            "ghost.io",
+            "ghost.org",
+            "mailerlite.com",
+            "mlsend.com",
+            "flodesk.com",
+            "buttondown.email",
+            "buttondown.com",
+            "getresponse.com",
+            "\"View in browser\"",
+            "\"Read in browser\"",
+            "\"Read online\""
+        ].joined(separator: " OR ")
+        return "(\(sources)) newer_than:\(max(1, lookbackDays))d"
     }
 }
 

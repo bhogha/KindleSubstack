@@ -180,7 +180,7 @@ struct DashboardView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Detected Substacks (Last \(viewModel.settings.lookbackDays) Days)")
+                                Text("Detected Newsletters (Last \(viewModel.settings.lookbackDays) Days)")
                                     .font(.headline)
                                 Text("\(viewModel.includedArticleCount) of \(viewModel.articles.count) selected for digest")
                                     .font(.caption)
@@ -259,6 +259,13 @@ struct DashboardView: View {
                                             Text(article.publication)
                                                 .font(.caption.bold())
                                                 .foregroundStyle(.secondary)
+                                            Text(article.platform.rawValue)
+                                                .font(.caption2)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1)
+                                                .background(Color.secondary.opacity(0.14))
+                                                .foregroundStyle(.secondary)
+                                                .clipShape(Capsule())
                                             if article.isPromotional {
                                                 Text(article.promotionReason ?? "Promo Filtered")
                                                     .font(.caption2)

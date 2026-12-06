@@ -125,7 +125,8 @@ public enum HTMLCleaner {
         let trackingKeys: Set<String> = [
             "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content",
             "r", "token", "publication_id", "post_id", "isFreemail", "triedRedirect",
-            "action", "fbclid", "gclid", "mc_cid", "mc_eid"
+            "action", "fbclid", "gclid", "mc_cid", "mc_eid",
+            "_bhlid", "ck_subscriber_id", "ml_subscriber", "ml_subscriber_hash"
         ]
         if let items = components.queryItems {
             let filtered = items.filter { !trackingKeys.contains($0.name) }
@@ -146,9 +147,9 @@ public enum HTMLCleaner {
 
     private static func removeTrackingImages(in html: String) -> String {
         var result = html
-        // Remove images from known tracking endpoints
+        // Remove images from known tracking endpoints across Substack, beehiiv, Kit, MailerLite, Flodesk, Buttondown, GetResponse
         result = removeMatches(
-            of: #"(?is)<img\b[^>]*src\s*=\s*["'][^"']*(open\.substack\.com|email\.mg\d*\.substack\.com/o/|/track/|pixel\.gif|spacer\.gif)[^"']*["'][^>]*\/?>"#,
+            of: #"(?is)<img\b[^>]*src\s*=\s*["'][^"']*(open\.substack\.com|email\.mg\d*\.substack\.com/o/|beehiiv\.com/t/|click\.convertkit-mail\d*\.com/o/|track\.mailerlite\.com|mlsend\.com/o/|flodesk\.com/t/|buttondown\.email/open/|getresponse\.com/open\.html|/track/|pixel\.gif|spacer\.gif)[^"']*["'][^>]*\/?>"#,
             in: result
         )
         // Remove 1x1 or 0x0 images
@@ -162,10 +163,10 @@ public enum HTMLCleaner {
     private static func stripSubstackChrome(in html: String) -> String {
         var result = html
 
-        // Remove common Substack header/footer links & blocks
+        // Remove common newsletter header/footer links & blocks
         let chromeLinePatterns = [
-            #"(?is)<(p|div|td|tr|span)\b[^>]*>[^<]{0,120}(View in browser|Open in app|Read in app|Forwarded this email\?|Bu e-postay(?:&#305;|ı)\s*m(?:&#305;|ı)\s*ilettiniz\?|Subscribe here for more|Start writing|Get the Substack app|Unsubscribe|Manage subscription)[\s\S]{0,400}?</\1>"#,
-            #"(?is)<a\b[^>]*>[^<]*(Unsubscribe|Manage subscription|View in browser|Open in app|Read in app|Subscribe here)[^<]*</a>"#,
+            #"(?is)<(p|div|td|tr|span)\b[^>]*>[^<]{0,120}(View in browser|Read in browser|Read online|Open in app|Read in app|Forwarded this email\?|Bu e-postay(?:&#305;|ı)\s*m(?:&#305;|ı)\s*ilettiniz\?|Subscribe here for more|Start writing|Get the Substack app|Unsubscribe|Manage subscription|Manage preferences|Update your preferences|Powered by beehiiv|Sent with ConvertKit|Built with Kit|Sent via MailerLite|Made with Flodesk|Powered by Ghost|Sent with Buttondown|Powered by GetResponse)[\s\S]{0,400}?</\1>"#,
+            #"(?is)<a\b[^>]*>[^<]*(Unsubscribe|Manage subscription|Manage preferences|Update your preferences|View in browser|Read in browser|Read online|Open in app|Read in app|Subscribe here)[^<]*</a>"#,
             #"(?is)<(p|div|td)\b[^>]*class\s*=\s*["'][^"']*(footer|unsubscribe|email-footer|post-footer|subscription-widget)[^"']*["'][^>]*>[\s\S]*?</\1>"#
         ]
 

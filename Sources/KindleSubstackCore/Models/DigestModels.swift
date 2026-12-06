@@ -19,9 +19,22 @@ public enum DigestFormat: String, Codable, CaseIterable, Sendable {
     }
 }
 
+public enum NewsletterPlatform: String, Codable, CaseIterable, Sendable {
+    case substack = "Substack"
+    case beehiiv = "beehiiv"
+    case kit = "Kit"
+    case ghost = "Ghost"
+    case mailerLite = "MailerLite"
+    case flodesk = "Flodesk"
+    case buttondown = "Buttondown"
+    case getResponse = "GetResponse"
+    case other = "Newsletter"
+}
+
 public struct NewsletterArticle: Identifiable, Codable, Hashable, Sendable {
     public let id: String               // Gmail message ID
     public let threadId: String
+    public let platform: NewsletterPlatform
     public let publication: String      // e.g. "Stratechery"
     public let author: String
     public let title: String
@@ -39,6 +52,7 @@ public struct NewsletterArticle: Identifiable, Codable, Hashable, Sendable {
     public init(
         id: String,
         threadId: String = "",
+        platform: NewsletterPlatform = .substack,
         publication: String,
         author: String = "",
         title: String,
@@ -55,6 +69,7 @@ public struct NewsletterArticle: Identifiable, Codable, Hashable, Sendable {
     ) {
         self.id = id
         self.threadId = threadId
+        self.platform = platform
         self.publication = publication
         self.author = author
         self.title = title

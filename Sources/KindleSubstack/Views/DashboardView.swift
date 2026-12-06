@@ -172,6 +172,7 @@ struct DashboardView: View {
                 .padding()
                 .frame(width: 270)
                 .frame(maxHeight: .infinity, alignment: .top)
+                .layoutPriority(2)
 
                 Divider()
 
@@ -302,6 +303,7 @@ struct DashboardView: View {
                 }
                 .frame(minWidth: 340, idealWidth: 360, maxWidth: showPreviewPane ? 360 : .infinity)
                 .frame(maxHeight: .infinity, alignment: .top)
+                .layoutPriority(1)
 
                 // Right: Optional Article Content Preview Pane
                 if showPreviewPane {
@@ -312,22 +314,24 @@ struct DashboardView: View {
                         ArticlePreviewPane(article: $viewModel.articles[index]) {
                             showPreviewPane = false
                         }
-                        .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     } else {
                         ContentUnavailableView(
                             "Select a Newsletter",
                             systemImage: "doc.text.magnifyingglass",
                             description: Text("Click any Substack issue in the list to preview its cleaned article content here.")
                         )
-                        .frame(minWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(
             WindowAccessor { window in
                 if hostWindow !== window {
                     hostWindow = window
+                    updateWindowWidth(forPreview: showPreviewPane)
                 }
             }
         )
@@ -347,6 +351,7 @@ struct DashboardView: View {
 
         DispatchQueue.main.async {
             if isShown {
+                window.minSize = NSSize(width: 1020, height: 580)
                 if frameBeforePreview == nil {
                     frameBeforePreview = window.frame
                 }
@@ -362,6 +367,7 @@ struct DashboardView: View {
                 }
                 window.setFrame(newFrame, display: true, animate: true)
             } else {
+                window.minSize = NSSize(width: 640, height: 580)
                 if let saved = frameBeforePreview {
                     window.setFrame(saved, display: true, animate: true)
                     frameBeforePreview = nil

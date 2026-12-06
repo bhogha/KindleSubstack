@@ -5,3 +5,5 @@ dist/
 *.xcuserstate
 DerivedData/
 xcuserdata/
+.env
+.env.local

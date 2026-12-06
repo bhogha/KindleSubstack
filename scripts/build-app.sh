@@ -29,6 +29,24 @@ chmod +x "${MACOS_DIR}/${APP_NAME}"
 cp "${ROOT_DIR}/Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
 printf "APPL????" > "${CONTENTS_DIR}/PkgInfo"
 
+# Load optional local OAuth defaults from .env.local (gitignored)
+if [[ -f "${ROOT_DIR}/.env.local" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "${ROOT_DIR}/.env.local"
+  set +a
+fi
+
+if [[ -n "${GOOGLE_OAUTH_CLIENT_ID:-}" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :GoogleOAuthClientID ${GOOGLE_OAUTH_CLIENT_ID}" "${CONTENTS_DIR}/Info.plist"
+  echo "Injected GOOGLE_OAUTH_CLIENT_ID into Info.plist."
+fi
+
+if [[ -n "${GOOGLE_OAUTH_CLIENT_SECRET:-}" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :GoogleOAuthClientSecret ${GOOGLE_OAUTH_CLIENT_SECRET}" "${CONTENTS_DIR}/Info.plist"
+  echo "Injected GOOGLE_OAUTH_CLIENT_SECRET into Info.plist."
+fi
+
 # Generate AppIcon.icns using AppKit + iconutil
 ICONSET_DIR="/tmp/${APP_NAME}.iconset"
 rm -rf "${ICONSET_DIR}"

@@ -138,11 +138,22 @@ public final class SettingsStore: @unchecked Sendable {
     }
 
     public func load() -> AppSettings {
-        guard let data = defaults.data(forKey: key),
-              let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) else {
-            return .defaultSettings
+        var settings: AppSettings
+        if let data = defaults.data(forKey: key),
+           let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
+            settings = decoded
+        } else {
+            settings = .defaultSettings
         }
-        return decoded
+
+        if settings.googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let bundledClientID = Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientID") as? String {
+            let trimmed = bundledClientID.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                settings.googleClientID = trimmed
+            }
+        }
+        return settings
     }
 
     public func save(_ settings: AppSettings) {

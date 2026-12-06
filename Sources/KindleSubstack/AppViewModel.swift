@@ -40,7 +40,12 @@ public final class AppViewModel {
             endingOn: Date(),
             daysBack: max(0, loadedSettings.lookbackDays - 1)
         )
-        self.googleClientSecret = (try? keychain.getString(for: .googleClientSecret)) ?? ""
+        let keychainSecret = (try? keychain.getString(for: .googleClientSecret)) ?? ""
+        if !keychainSecret.isEmpty {
+            self.googleClientSecret = keychainSecret
+        } else if let bundledSecret = Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientSecret") as? String {
+            self.googleClientSecret = bundledSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         self.isLaunchAgentInstalled = launchAgent.isInstalled()
 
         if !settings.coverFolderPath.isEmpty {

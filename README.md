@@ -6,7 +6,7 @@ Native macOS SwiftUI menu bar and desktop app that compiles weekly Substack emai
 
 1. Open `Package.swift` in Xcode (or run `swift run KindleSubstack` from this directory).
 2. In **Settings → Gmail OAuth 2.0**:
-   - Enter your Google Cloud **Desktop App** OAuth Client ID (and optional Client Secret).
+   - Enter your Google Cloud **Desktop App** OAuth Client ID (and optional Client Secret), **or** bake them into your local `.app` build via a gitignored `.env.local` file (`GOOGLE_OAUTH_CLIENT_ID=...` and optional `GOOGLE_OAUTH_CLIENT_SECRET=...`) before running `./scripts/build-app.sh`.
    - Click **Connect Gmail** to authenticate your Gmail account via loopback PKCE OAuth (tokens are stored in macOS Keychain).
 3. In **Settings → Cover Images Folder**:
    - Choose your local folder of cover images and pick **Sequential** or **Random** weekly rotation (images are automatically resized/cropped to `1860 × 2480` JPEG for Kindle Scribe).

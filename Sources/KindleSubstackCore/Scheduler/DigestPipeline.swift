@@ -73,7 +73,10 @@ public actor DigestPipeline {
             }
         }
 
-        let clientSecret = try? keychain.getString(for: .googleClientSecret)
+        let keychainSecret = try? keychain.getString(for: .googleClientSecret)
+        let bundledSecret = (Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientSecret") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let clientSecret = (keychainSecret?.isEmpty == false) ? keychainSecret : (bundledSecret?.isEmpty == false ? bundledSecret : nil)
         let accessToken = try await oauth.validAccessToken(
             clientID: settings.googleClientID,
             clientSecret: clientSecret

@@ -42,9 +42,17 @@ struct DashboardView: View {
                 .background(Color.green.opacity(0.1))
             }
 
-            HStack(alignment: .top, spacing: 0) {
-                // Left: Digest summary, schedule, cover preview, actions
-                VStack(alignment: .leading, spacing: 14) {
+            GeometryReader { geo in
+                let leftWidth: CGFloat = 270
+                let availableAfterLeft = max(320, geo.size.width - leftWidth - 1)
+                let centerWidth: CGFloat = showPreviewPane
+                    ? min(350, max(260, floor(availableAfterLeft * 0.44)))
+                    : availableAfterLeft
+                let previewWidth: CGFloat = max(200, availableAfterLeft - centerWidth - 1)
+
+                HStack(alignment: .top, spacing: 0) {
+                    // Left: Digest summary, schedule, cover preview, actions
+                    VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
                         TextField("Digest Name", text: $viewModel.digestTitle, prompt: Text(viewModel.defaultDigestTitle))
                             .textFieldStyle(.roundedBorder)
@@ -170,9 +178,8 @@ struct DashboardView: View {
                     }
                 }
                 .padding()
-                .frame(width: 270)
+                .frame(width: leftWidth)
                 .frame(maxHeight: .infinity, alignment: .top)
-                .layoutPriority(2)
 
                 Divider()
 
@@ -301,9 +308,8 @@ struct DashboardView: View {
                         .listStyle(.inset)
                     }
                 }
-                .frame(minWidth: 340, idealWidth: 360, maxWidth: showPreviewPane ? 360 : .infinity)
+                .frame(width: centerWidth)
                 .frame(maxHeight: .infinity, alignment: .top)
-                .layoutPriority(1)
 
                 // Right: Optional Article Content Preview Pane
                 if showPreviewPane {
@@ -314,15 +320,19 @@ struct DashboardView: View {
                         ArticlePreviewPane(article: $viewModel.articles[index]) {
                             showPreviewPane = false
                         }
-                        .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .frame(width: previewWidth)
+                        .frame(maxHeight: .infinity, alignment: .topLeading)
                     } else {
                         ContentUnavailableView(
                             "Select a Newsletter",
                             systemImage: "doc.text.magnifyingglass",
                             description: Text("Click any Substack issue in the list to preview its cleaned article content here.")
                         )
-                        .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.horizontal, 12)
+                        .frame(width: previewWidth)
+                        .frame(maxHeight: .infinity)
                     }
+                }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

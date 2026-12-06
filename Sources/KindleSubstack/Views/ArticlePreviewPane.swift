@@ -61,7 +61,7 @@ struct ArticlePreviewPane: View {
 
             ArticleWebView(htmlBody: article.cleanedXHTMLBody, title: article.title)
         }
-        .frame(minWidth: 340, idealWidth: 440, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

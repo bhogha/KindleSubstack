@@ -30,7 +30,7 @@ struct KindleSubstackApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("KindleSubstack", id: "main") {
+        WindowGroup("Newsletters to Kindle", id: "main") {
             NavigationSplitView {
                 List(MainTab.allCases, selection: $selectedTab) { tab in
                     Label(tab.rawValue, systemImage: tab.icon)
@@ -50,7 +50,7 @@ struct KindleSubstackApp: App {
             .frame(minWidth: 820, idealWidth: 900, minHeight: 580)
         }
 
-        MenuBarExtra("KindleSubstack", systemImage: "books.vertical.fill") {
+        MenuBarExtra("Newsletters to Kindle", systemImage: "books.vertical.fill") {
             MenuBarPopoverView(viewModel: viewModel)
         }
         .menuBarExtraStyle(.window)
@@ -66,10 +66,10 @@ struct KindleSubstackApp: App {
                     sendToKindle: true,
                     allowDuplicateWeek: false
                 )
-                print("[KindleSubstack] Scheduled digest sent: \(entry.digestTitle) (\(entry.articleCount) articles)")
+                print("[Newsletters to Kindle] Scheduled digest sent: \(entry.digestTitle) (\(entry.articleCount) articles)")
                 exit(0)
             } catch {
-                fputs("[KindleSubstack] Scheduled digest error: \(error.localizedDescription)\n", stderr)
+                fputs("[Newsletters to Kindle] Scheduled digest error: \(error.localizedDescription)\n", stderr)
                 exit(1)
             }
         }

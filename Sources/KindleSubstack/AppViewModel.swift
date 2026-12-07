@@ -8,6 +8,7 @@ import Observation
 public final class AppViewModel {
     public var settings: AppSettings
     public var googleClientSecret: String = ""
+    public var imapPassword: String = ""
     public var digestTitle: String = ""
 
     public var articles: [NewsletterArticle] = []
@@ -29,6 +30,8 @@ public final class AppViewModel {
     private let keychain = KeychainStore()
     private let oauth = GoogleOAuthClient()
     private let gmail = GmailAPIClient()
+    private let imap = IMAPClient()
+    private let smtp = SMTPClient()
     private let historyStore = HistoryStore()
     private let launchAgent = LaunchAgentManager()
     private let pipeline = DigestPipeline()
@@ -40,12 +43,14 @@ public final class AppViewModel {
             endingOn: Date(),
             daysBack: max(0, loadedSettings.lookbackDays - 1)
         )
-        let keychainSecret = (try? keychain.getString(for: .googleClientSecret)) ?? ""
-        if !keychainSecret.isEmpty {
-            self.googleClientSecret = keychainSecret
-        } else if let bundledSecret = Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientSecret") as? String {
-            self.googleClientSecret = bundledSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bundledSecret = (Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientSecret") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !bundledSecret.isEmpty {
+            self.googleClientSecret = bundledSecret
+        } else {
+            self.googleClientSecret = (try? keychain.getString(for: .googleClientSecret)) ?? ""
         }
+        self.imapPassword = (try? keychain.getString(for: .imapPassword)) ?? ""
         self.isLaunchAgentInstalled = launchAgent.isInstalled()
 
         if !settings.coverFolderPath.isEmpty {
@@ -54,6 +59,25 @@ public final class AppViewModel {
 
         Task {
             await reloadConnectionAndHistory()
+        }
+    }
+
+    public var isEmailConnected: Bool {
+        switch settings.providerType {
+        case .gmail:
+            return isGmailConnected
+        case .imapSmtp:
+            return settings.imapConfig.isConfigured
+                && !imapPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    public var activeAccountLabel: String {
+        switch settings.providerType {
+        case .gmail:
+            return connectedEmail ?? settings.gmailAddress
+        case .imapSmtp:
+            return settings.imapConfig.email
         }
     }
 
@@ -78,6 +102,14 @@ public final class AppViewModel {
             } else {
                 try keychain.setString(trimmedSecret, for: .googleClientSecret)
             }
+
+            let trimmedIMAPPass = imapPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmedIMAPPass.isEmpty {
+                try keychain.delete(key: .imapPassword)
+            } else {
+                try keychain.setString(trimmedIMAPPass, for: .imapPassword)
+            }
+
             statusBanner = "Settings saved."
             errorBanner = nil
         } catch {
@@ -136,24 +168,52 @@ public final class AppViewModel {
         }
     }
 
+    public func testIMAPSMTPConnection() async {
+        saveSettings()
+        isBusy = true
+        busyMessage = "Testing IMAP & SMTP connections..."
+        errorBanner = nil
+        defer { isBusy = false }
+
+        let password = imapPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await imap.testConnection(config: settings.imapConfig, password: password)
+            try await smtp.testConnection(config: settings.imapConfig, password: password)
+            statusBanner = "IMAP & SMTP connection succeeded for \(settings.imapConfig.email)."
+        } catch {
+            errorBanner = error.localizedDescription
+        }
+    }
+
     public func refreshNewsletters() async {
         isBusy = true
-        busyMessage = "Fetching Substack newsletters from Gmail..."
+        busyMessage = "Fetching newsletters..."
         errorBanner = nil
         defer { isBusy = false }
 
         do {
-            let secret = googleClientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
-            let token = try await oauth.validAccessToken(
-                clientID: settings.googleClientID,
-                clientSecret: secret.isEmpty ? nil : secret
-            )
-            let fetched = try await gmail.fetchSubstackNewsletters(
-                accessToken: token,
-                query: settings.effectiveGmailQuery
-            )
+            let fetched: [NewsletterArticle]
+            switch settings.providerType {
+            case .gmail:
+                let secret = googleClientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+                let token = try await oauth.validAccessToken(
+                    clientID: settings.googleClientID,
+                    clientSecret: secret.isEmpty ? nil : secret
+                )
+                fetched = try await gmail.fetchSubstackNewsletters(
+                    accessToken: token,
+                    query: settings.effectiveGmailQuery
+                )
+            case .imapSmtp:
+                let password = imapPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+                fetched = try await imap.fetchNewsletters(
+                    config: settings.imapConfig,
+                    password: password,
+                    lookbackDays: settings.lookbackDays
+                )
+            }
             articles = fetched
-            statusBanner = "Found \(fetched.count) Substack emails (\(includedArticleCount) selected)."
+            statusBanner = "Found \(fetched.count) newsletter emails (\(includedArticleCount) selected)."
         } catch {
             errorBanner = error.localizedDescription
         }
@@ -229,17 +289,26 @@ public final class AppViewModel {
     }
 
     public func sendTestDigestNow() async {
-        await runDigest(sendToKindle: true, allowDuplicateWeek: true)
+        await runDigest(formatOverride: nil, sendToKindle: true, allowDuplicateWeek: true, openAfterExport: false)
+    }
+
+    public func previewEPUBDigest() async {
+        await runDigest(formatOverride: .epub, sendToKindle: false, allowDuplicateWeek: true, openAfterExport: true)
     }
 
     public func exportLocalDigest() async {
-        await runDigest(sendToKindle: false, allowDuplicateWeek: true)
+        await previewEPUBDigest()
     }
 
-    private func runDigest(sendToKindle: Bool, allowDuplicateWeek: Bool) async {
+    private func runDigest(
+        formatOverride: DigestFormat?,
+        sendToKindle: Bool,
+        allowDuplicateWeek: Bool,
+        openAfterExport: Bool
+    ) async {
         saveSettings()
         isBusy = true
-        busyMessage = sendToKindle ? "Compiling & sending digest to Kindle..." : "Compiling local digest..."
+        busyMessage = sendToKindle ? "Compiling & sending digest to Kindle..." : "Building EPUB preview..."
         errorBanner = nil
         defer { isBusy = false }
 
@@ -250,6 +319,7 @@ public final class AppViewModel {
                 preselectedCoverJPEG: coverPreviewJPEG,
                 coverTitle: currentCoverName,
                 customTitle: currentDigestTitle,
+                formatOverride: formatOverride,
                 sendToKindle: sendToKindle,
                 allowDuplicateWeek: allowDuplicateWeek
             )
@@ -257,7 +327,10 @@ public final class AppViewModel {
             if sendToKindle {
                 statusBanner = "Sent \"\(entry.digestTitle)\" (\(entry.articleCount) articles) to \(entry.recipientEmail)."
             } else {
-                statusBanner = "Exported \"\(entry.digestTitle)\" locally."
+                statusBanner = "Created EPUB preview \"\(entry.digestTitle)\"."
+                if openAfterExport, let path = entry.localFilePath {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: path))
+                }
             }
         } catch {
             history = await historyStore.loadEntries()

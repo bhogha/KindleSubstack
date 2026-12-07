@@ -51,8 +51,72 @@ public struct ScheduleConfig: Codable, Equatable, Sendable {
     }
 }
 
+public enum EmailProviderType: String, Codable, CaseIterable, Sendable {
+    case gmail = "Gmail (OAuth 2.0)"
+    case imapSmtp = "IMAP / SMTP"
+}
+
+public struct IMAPSMTPConfig: Codable, Equatable, Sendable {
+    public var email: String
+    public var username: String
+    public var imapHost: String
+    public var imapPort: Int
+    public var imapUseTLS: Bool
+    public var smtpHost: String
+    public var smtpPort: Int
+    public var smtpUseTLS: Bool
+    public var mailbox: String
+
+    public static let empty = IMAPSMTPConfig(
+        email: "",
+        username: "",
+        imapHost: "",
+        imapPort: 993,
+        imapUseTLS: true,
+        smtpHost: "",
+        smtpPort: 465,
+        smtpUseTLS: true,
+        mailbox: "INBOX"
+    )
+
+    public init(
+        email: String = "",
+        username: String = "",
+        imapHost: String = "",
+        imapPort: Int = 993,
+        imapUseTLS: Bool = true,
+        smtpHost: String = "",
+        smtpPort: Int = 465,
+        smtpUseTLS: Bool = true,
+        mailbox: String = "INBOX"
+    ) {
+        self.email = email
+        self.username = username
+        self.imapHost = imapHost
+        self.imapPort = imapPort
+        self.imapUseTLS = imapUseTLS
+        self.smtpHost = smtpHost
+        self.smtpPort = smtpPort
+        self.smtpUseTLS = smtpUseTLS
+        self.mailbox = mailbox
+    }
+
+    public var effectiveUsername: String {
+        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? email.trimmingCharacters(in: .whitespacesAndNewlines) : trimmed
+    }
+
+    public var isConfigured: Bool {
+        !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !imapHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !smtpHost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
+    public var providerType: EmailProviderType
     public var gmailAddress: String
+    public var imapConfig: IMAPSMTPConfig
     public var kindleEmail: String
     public var googleClientID: String
     public var format: DigestFormat
@@ -65,7 +129,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var gmailQueryOverride: String
 
     public static let defaultSettings = AppSettings(
+        providerType: .gmail,
         gmailAddress: "",
+        imapConfig: .empty,
         kindleEmail: "",
         googleClientID: "",
         format: .epub,
@@ -79,7 +145,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     )
 
     public init(
+        providerType: EmailProviderType = .gmail,
         gmailAddress: String,
+        imapConfig: IMAPSMTPConfig = .empty,
         kindleEmail: String,
         googleClientID: String,
         format: DigestFormat,
@@ -91,7 +159,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         filterPromotionalEmails: Bool,
         gmailQueryOverride: String
     ) {
+        self.providerType = providerType
         self.gmailAddress = gmailAddress
+        self.imapConfig = imapConfig
         self.kindleEmail = kindleEmail
         self.googleClientID = googleClientID
         self.format = format
@@ -102,6 +172,24 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.lookbackDays = lookbackDays
         self.filterPromotionalEmails = filterPromotionalEmails
         self.gmailQueryOverride = gmailQueryOverride
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = AppSettings.defaultSettings
+        self.providerType = try c.decodeIfPresent(EmailProviderType.self, forKey: .providerType) ?? defaults.providerType
+        self.gmailAddress = try c.decodeIfPresent(String.self, forKey: .gmailAddress) ?? defaults.gmailAddress
+        self.imapConfig = try c.decodeIfPresent(IMAPSMTPConfig.self, forKey: .imapConfig) ?? defaults.imapConfig
+        self.kindleEmail = try c.decodeIfPresent(String.self, forKey: .kindleEmail) ?? defaults.kindleEmail
+        self.googleClientID = try c.decodeIfPresent(String.self, forKey: .googleClientID) ?? defaults.googleClientID
+        self.format = try c.decodeIfPresent(DigestFormat.self, forKey: .format) ?? defaults.format
+        self.schedule = try c.decodeIfPresent(ScheduleConfig.self, forKey: .schedule) ?? defaults.schedule
+        self.coverFolderPath = try c.decodeIfPresent(String.self, forKey: .coverFolderPath) ?? defaults.coverFolderPath
+        self.coverSelectionMode = try c.decodeIfPresent(CoverSelectionMode.self, forKey: .coverSelectionMode) ?? defaults.coverSelectionMode
+        self.lastUsedCoverFileName = try c.decodeIfPresent(String.self, forKey: .lastUsedCoverFileName)
+        self.lookbackDays = try c.decodeIfPresent(Int.self, forKey: .lookbackDays) ?? defaults.lookbackDays
+        self.filterPromotionalEmails = try c.decodeIfPresent(Bool.self, forKey: .filterPromotionalEmails) ?? defaults.filterPromotionalEmails
+        self.gmailQueryOverride = try c.decodeIfPresent(String.self, forKey: .gmailQueryOverride) ?? defaults.gmailQueryOverride
     }
 
     public var effectiveGmailQuery: String {
@@ -146,8 +234,7 @@ public final class SettingsStore: @unchecked Sendable {
             settings = .defaultSettings
         }
 
-        if settings.googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           let bundledClientID = Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientID") as? String {
+        if let bundledClientID = Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientID") as? String {
             let trimmed = bundledClientID.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 settings.googleClientID = trimmed

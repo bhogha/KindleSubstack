@@ -3,12 +3,13 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="KindleSubstack"
-APP_BUNDLE="${ROOT_DIR}/dist/${APP_NAME}.app"
+APP_DISPLAY_NAME="Newsletters to Kindle"
+APP_BUNDLE="${ROOT_DIR}/dist/${APP_DISPLAY_NAME}.app"
 CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 
-echo "Building ${APP_NAME} (release)..."
+echo "Building ${APP_DISPLAY_NAME} (release)..."
 mkdir -p /tmp/clang-module-cache /tmp/swiftpm-cache
 CLANG_MODULE_CACHE_PATH=/tmp/clang-module-cache \
   swift build --package-path "${ROOT_DIR}" -c release --disable-sandbox --cache-path /tmp/swiftpm-cache

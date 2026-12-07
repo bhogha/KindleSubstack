@@ -4,6 +4,7 @@ import Security
 public enum KeychainKey: String, Sendable {
     case googleOAuthTokens = "google_oauth_tokens"
     case googleClientSecret = "google_client_secret"
+    case imapPassword = "imap_smtp_password"
 }
 
 public enum KeychainError: Error, LocalizedError {

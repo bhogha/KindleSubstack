@@ -4,6 +4,7 @@ public struct EPUBCompilerInput: Sendable {
     public let title: String
     public let articles: [NewsletterArticle]
     public let coverJPEG: Data
+    public let bundledImages: [BundledEPUBImage]
     public let bookID: String
     public let createdAt: Date
 
@@ -11,12 +12,14 @@ public struct EPUBCompilerInput: Sendable {
         title: String,
         articles: [NewsletterArticle],
         coverJPEG: Data,
+        bundledImages: [BundledEPUBImage] = [],
         bookID: String = UUID().uuidString,
         createdAt: Date = Date()
     ) {
         self.title = title
         self.articles = articles
         self.coverJPEG = coverJPEG
+        self.bundledImages = bundledImages
         self.bookID = bookID
         self.createdAt = createdAt
     }
@@ -34,13 +37,40 @@ public enum EPUBBuilderError: Error, LocalizedError {
 }
 
 public enum EPUBBuilder {
+    public static func buildAsync(input: EPUBCompilerInput, session: URLSession = .shared) async throws -> Data {
+        guard !input.articles.isEmpty else {
+            throw EPUBBuilderError.noArticles
+        }
+        let bundled = await EPUBImageBundler.bundle(articles: input.articles, fetchRemote: true, session: session)
+        let updatedInput = EPUBCompilerInput(
+            title: input.title,
+            articles: bundled.articles,
+            coverJPEG: input.coverJPEG,
+            bundledImages: bundled.images,
+            bookID: input.bookID,
+            createdAt: input.createdAt
+        )
+        return try build(input: updatedInput)
+    }
+
     public static func build(input: EPUBCompilerInput) throws -> Data {
         guard !input.articles.isEmpty else {
             throw EPUBBuilderError.noArticles
         }
 
+        let resolvedArticles: [NewsletterArticle]
+        let resolvedImages: [BundledEPUBImage]
+        if input.bundledImages.isEmpty {
+            let offline = EPUBImageBundler.bundleOffline(articles: input.articles)
+            resolvedArticles = offline.articles
+            resolvedImages = offline.images
+        } else {
+            resolvedArticles = input.articles
+            resolvedImages = input.bundledImages
+        }
+
         // Group articles by publication (preserving newest-first within each group)
-        let grouped = groupByPublication(input.articles)
+        let grouped = groupByPublication(resolvedArticles)
 
         var entries: [ZipEntry] = []
 
@@ -102,6 +132,16 @@ public enum EPUBBuilder {
             indexedByPublication.append((publication: group.publication, items: groupItems))
         }
 
+        // 5b. Embedded article images (OEBPS/images/...)
+        for image in resolvedImages {
+            let isTextBased = image.mediaType == "image/svg+xml"
+            entries.append(ZipEntry(
+                path: "OEBPS/\(image.href)",
+                data: image.data,
+                compress: isTextBased
+            ))
+        }
+
         // 6. OEBPS/nav.xhtml (EPUB 3 grouped ToC)
         let navContent = buildNavXHTML(
             title: input.title,
@@ -128,7 +168,8 @@ public enum EPUBBuilder {
             title: input.title,
             bookID: input.bookID,
             createdAt: input.createdAt,
-            articleManifestItems: flatIndexed.map { ($0.itemID, $0.href) }
+            articleManifestItems: flatIndexed.map { ($0.itemID, $0.href) },
+            imageManifestItems: resolvedImages
         )
         entries.append(ZipEntry(
             path: "OEBPS/content.opf",
@@ -142,7 +183,7 @@ public enum EPUBBuilder {
         var dict: [String: [NewsletterArticle]] = [:]
         for article in articles {
             let pub = article.publication.trimmingCharacters(in: .whitespacesAndNewlines)
-            let key = pub.isEmpty ? "Substack" : pub
+            let key = pub.isEmpty ? "Newsletter" : pub
             dict[key, default: []].append(article)
         }
         return dict.keys
@@ -457,7 +498,8 @@ public enum EPUBBuilder {
         title: String,
         bookID: String,
         createdAt: Date,
-        articleManifestItems: [(id: String, href: String)]
+        articleManifestItems: [(id: String, href: String)],
+        imageManifestItems: [BundledEPUBImage]
     ) -> String {
         let escapedTitle = HTMLCleaner.escapeXMLText(title)
         let escapedID = HTMLCleaner.escapeXMLText(bookID)
@@ -485,6 +527,10 @@ public enum EPUBBuilder {
             spineEntries += "    <itemref idref=\"\(item.id)\"/>\n"
         }
 
+        for img in imageManifestItems {
+            manifestEntries += "    <item id=\"\(img.id)\" href=\"\(img.href)\" media-type=\"\(img.mediaType)\"/>\n"
+        }
+
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">
@@ -492,7 +538,7 @@ public enum EPUBBuilder {
             <dc:identifier id="bookid">urn:uuid:\(escapedID)</dc:identifier>
             <dc:title>\(escapedTitle)</dc:title>
             <dc:language>en</dc:language>
-            <dc:creator>KindleSubstack</dc:creator>
+            <dc:creator>Newsletters to Kindle</dc:creator>
             <meta property="dcterms:modified">\(modifiedTimestamp)</meta>
             <meta name="cover" content="cover-image"/>
           </metadata>

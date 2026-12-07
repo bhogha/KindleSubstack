@@ -18,34 +18,115 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Gmail Account") {
-                HStack {
-                    Text("Status")
-                    Spacer()
-                    if viewModel.isGmailConnected {
-                        Label(viewModel.connectedEmail ?? viewModel.settings.gmailAddress, systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Label("Signed out", systemImage: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+            Section("Email Account") {
+                Picker("Provider", selection: $viewModel.settings.providerType) {
+                    ForEach(EmailProviderType.allCases, id: \.self) { provider in
+                        Text(provider.rawValue).tag(provider)
                     }
                 }
+                .pickerStyle(.segmented)
 
-                HStack {
-                    if viewModel.isGmailConnected {
-                        Button("Sign Out", role: .destructive) {
-                            Task { await viewModel.disconnectGmail() }
+                if viewModel.settings.providerType == .gmail {
+                    HStack {
+                        Text("Status")
+                        Spacer()
+                        if viewModel.isGmailConnected {
+                            Label(viewModel.connectedEmail ?? viewModel.settings.gmailAddress, systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                        } else {
+                            Label("Signed out", systemImage: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
                         }
-                    } else {
-                        Button("Login with Google") {
-                            if viewModel.settings.googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                showOAuthSetup = true
+                    }
+
+                    HStack {
+                        if viewModel.isGmailConnected {
+                            Button("Sign Out", role: .destructive) {
+                                Task { await viewModel.disconnectGmail() }
+                            }
+                        } else {
+                            Button("Login with Google") {
+                                if viewModel.settings.googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    showOAuthSetup = true
+                                } else {
+                                    Task { await viewModel.connectGmail() }
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(viewModel.isBusy)
+                        }
+                    }
+                } else {
+                    TextField("Email Address", text: $viewModel.settings.imapConfig.email, prompt: Text("you@example.com"))
+                    TextField("Username (optional)", text: $viewModel.settings.imapConfig.username, prompt: Text("Defaults to email address"))
+                    SecureField("Password / App Password", text: $viewModel.imapPassword)
+
+                    HStack {
+                        Text("Presets:")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("iCloud") {
+                            viewModel.settings.imapConfig.imapHost = "imap.mail.me.com"
+                            viewModel.settings.imapConfig.imapPort = 993
+                            viewModel.settings.imapConfig.imapUseTLS = true
+                            viewModel.settings.imapConfig.smtpHost = "smtp.mail.me.com"
+                            viewModel.settings.imapConfig.smtpPort = 587
+                            viewModel.settings.imapConfig.smtpUseTLS = true
+                        }
+                        Button("Fastmail") {
+                            viewModel.settings.imapConfig.imapHost = "imap.fastmail.com"
+                            viewModel.settings.imapConfig.imapPort = 993
+                            viewModel.settings.imapConfig.imapUseTLS = true
+                            viewModel.settings.imapConfig.smtpHost = "smtp.fastmail.com"
+                            viewModel.settings.imapConfig.smtpPort = 465
+                            viewModel.settings.imapConfig.smtpUseTLS = true
+                        }
+                        Button("Yahoo") {
+                            viewModel.settings.imapConfig.imapHost = "imap.mail.yahoo.com"
+                            viewModel.settings.imapConfig.imapPort = 993
+                            viewModel.settings.imapConfig.imapUseTLS = true
+                            viewModel.settings.imapConfig.smtpHost = "smtp.mail.yahoo.com"
+                            viewModel.settings.imapConfig.smtpPort = 465
+                            viewModel.settings.imapConfig.smtpUseTLS = true
+                        }
+                        Button("Outlook") {
+                            viewModel.settings.imapConfig.imapHost = "outlook.office365.com"
+                            viewModel.settings.imapConfig.imapPort = 993
+                            viewModel.settings.imapConfig.imapUseTLS = true
+                            viewModel.settings.imapConfig.smtpHost = "smtp.office365.com"
+                            viewModel.settings.imapConfig.smtpPort = 587
+                            viewModel.settings.imapConfig.smtpUseTLS = true
+                        }
+                    }
+                    .controlSize(.small)
+
+                    HStack {
+                        TextField("IMAP Host", text: $viewModel.settings.imapConfig.imapHost, prompt: Text("imap.example.com"))
+                        TextField("Port", value: $viewModel.settings.imapConfig.imapPort, format: .number)
+                            .frame(width: 70)
+                        Toggle("TLS", isOn: $viewModel.settings.imapConfig.imapUseTLS)
+                    }
+
+                    TextField("IMAP Mailbox", text: $viewModel.settings.imapConfig.mailbox, prompt: Text("INBOX"))
+
+                    HStack {
+                        TextField("SMTP Host", text: $viewModel.settings.imapConfig.smtpHost, prompt: Text("smtp.example.com"))
+                        TextField("Port", value: $viewModel.settings.imapConfig.smtpPort, format: .number)
+                            .frame(width: 70)
+                        Toggle("TLS", isOn: $viewModel.settings.imapConfig.smtpUseTLS)
+                    }
+
+                    HStack {
+                        Button {
+                            Task { await viewModel.testIMAPSMTPConnection() }
+                        } label: {
+                            if viewModel.isBusy {
+                                ProgressView().controlSize(.small)
                             } else {
-                                Task { await viewModel.connectGmail() }
+                                Text("Test IMAP & SMTP Connection")
                             }
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(viewModel.isBusy)
+                        .disabled(viewModel.isBusy || !viewModel.settings.imapConfig.isConfigured || viewModel.imapPassword.isEmpty)
                     }
                 }
 

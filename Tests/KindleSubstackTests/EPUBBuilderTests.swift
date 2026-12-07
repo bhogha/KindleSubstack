@@ -99,4 +99,55 @@ final class EPUBBuilderTests: XCTestCase {
         ))
         XCTAssertEqual(String(data: pdfData.prefix(5), encoding: .ascii), "%PDF-")
     }
+
+    func testEPUBBundlesInlineImagesAndRewritesSrc() throws {
+        guard let coverJPEG = CoverImageProcessor.generateFallbackCoverJPEG(
+            title: "Image Test",
+            articleCount: 1
+        ) else {
+            XCTFail("Expected fallback cover JPEG")
+            return
+        }
+
+        let dataURI = "data:image/jpeg;base64,\(coverJPEG.base64EncodedString())"
+        let article = NewsletterArticle(
+            id: "img-msg-1",
+            publication: "Design Notes",
+            author: "Alex",
+            title: "Visual Essay",
+            date: Date(),
+            cleanedXHTMLBody: "<p>Hello</p><img src=\"\(dataURI)\" alt=\"Chart\"/>"
+        )
+
+        let epubData = try EPUBBuilder.build(input: EPUBCompilerInput(
+            title: "Image Test",
+            articles: [article],
+            coverJPEG: coverJPEG,
+            bookID: "img-book-id"
+        ))
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let epubURL = tempDir.appendingPathComponent("images.epub")
+        try epubData.write(to: epubURL)
+        let unzipDir = tempDir.appendingPathComponent("out")
+        try FileManager.default.createDirectory(at: unzipDir, withIntermediateDirectories: true)
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        process.arguments = ["-q", epubURL.path, "-d", unzipDir.path]
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+
+        let opf = try String(contentsOf: unzipDir.appendingPathComponent("OEBPS/content.opf"), encoding: .utf8)
+        XCTAssertTrue(opf.contains("images/img-001.jpg"))
+
+        let articleHTML = try String(contentsOf: unzipDir.appendingPathComponent("OEBPS/articles/article-001.xhtml"), encoding: .utf8)
+        XCTAssertTrue(articleHTML.contains("../images/img-001.jpg"))
+        XCTAssertFalse(articleHTML.contains("data:image/jpeg;base64"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unzipDir.appendingPathComponent("OEBPS/images/img-001.jpg").path))
+    }
 }

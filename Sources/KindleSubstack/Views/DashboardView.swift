@@ -155,16 +155,16 @@ struct DashboardView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
-                        .disabled(viewModel.isBusy || !viewModel.isGmailConnected)
+                        .disabled(viewModel.isBusy || !viewModel.isEmailConnected)
 
                         Button {
-                            Task { await viewModel.exportLocalDigest() }
+                            Task { await viewModel.previewEPUBDigest() }
                         } label: {
-                            Label("Export Local Preview", systemImage: "square.and.arrow.down")
+                            Label("Preview", systemImage: "book.pages")
                                 .frame(maxWidth: .infinity)
                         }
                         .controlSize(.regular)
-                        .disabled(viewModel.isBusy || !viewModel.isGmailConnected)
+                        .disabled(viewModel.isBusy || !viewModel.isEmailConnected)
                     }
 
                     if viewModel.isBusy {
@@ -208,7 +208,7 @@ struct DashboardView: View {
                             } label: {
                                 Label(viewModel.isBusy ? "Refreshing…" : "Refresh", systemImage: "arrow.clockwise")
                             }
-                            .disabled(viewModel.isBusy || !viewModel.isGmailConnected)
+                            .disabled(viewModel.isBusy || !viewModel.isEmailConnected)
 
                             if viewModel.isBusy {
                                 ProgressView()
@@ -222,27 +222,36 @@ struct DashboardView: View {
                     }
                     .padding([.top, .horizontal])
 
-                    if !viewModel.isGmailConnected {
-                        ContentUnavailableView {
-                            Label("Gmail Not Connected", systemImage: "envelope.badge.shield.half.filled")
-                        } description: {
-                            Text("Connect \(viewModel.settings.gmailAddress) to fetch your Substack newsletters.")
-                        } actions: {
-                            Button("Connect Gmail") {
-                                if viewModel.settings.googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                    showOAuthSetup = true
-                                } else {
-                                    Task { await viewModel.connectGmail() }
+                    if !viewModel.isEmailConnected {
+                        if viewModel.settings.providerType == .gmail {
+                            ContentUnavailableView {
+                                Label("Gmail Not Connected", systemImage: "envelope.badge.shield.half.filled")
+                            } description: {
+                                Text("Connect \(viewModel.settings.gmailAddress) to fetch your newsletters.")
+                            } actions: {
+                                Button("Connect Gmail") {
+                                    if viewModel.settings.googleClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        showOAuthSetup = true
+                                    } else {
+                                        Task { await viewModel.connectGmail() }
+                                    }
                                 }
+                                .buttonStyle(.borderedProminent)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            ContentUnavailableView(
+                                "IMAP / SMTP Not Configured",
+                                systemImage: "envelope.badge",
+                                description: Text("Open Settings → Email Account to enter your IMAP & SMTP server details and password.")
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if viewModel.isBusy && viewModel.articles.isEmpty {
                         VStack(spacing: 12) {
                             ProgressView()
                                 .controlSize(.regular)
-                            Text(viewModel.busyMessage.isEmpty ? "Scanning Gmail for Substack newsletters…" : viewModel.busyMessage)
+                            Text(viewModel.busyMessage.isEmpty ? "Scanning inbox for newsletters…" : viewModel.busyMessage)
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                         }
@@ -251,7 +260,7 @@ struct DashboardView: View {
                         ContentUnavailableView(
                             "No Newsletters Loaded",
                             systemImage: "newspaper",
-                            description: Text("Click Refresh to scan Gmail for Substack issues from the last \(viewModel.settings.lookbackDays) days.")
+                            description: Text("Click Refresh to scan your inbox for newsletters from the last \(viewModel.settings.lookbackDays) days.")
                         )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
@@ -326,7 +335,7 @@ struct DashboardView: View {
                         ContentUnavailableView(
                             "Select a Newsletter",
                             systemImage: "doc.text.magnifyingglass",
-                            description: Text("Click any Substack issue in the list to preview its cleaned article content here.")
+                            description: Text("Click any newsletter in the list to preview its cleaned article content here.")
                         )
                         .padding(.horizontal, 12)
                         .frame(width: previewWidth)

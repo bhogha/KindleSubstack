@@ -4,15 +4,18 @@ public enum DigestPipelineError: Error, LocalizedError {
     case noNewArticles
     case coverGenerationFailed
     case duplicateWeekSkipped(String)
+    case imapNotConfigured
 
     public var errorDescription: String? {
         switch self {
         case .noNewArticles:
-            return "No Substack articles were found for this digest."
+            return "No newsletter articles were found for this digest."
         case .coverGenerationFailed:
             return "Failed to generate cover JPEG."
         case .duplicateWeekSkipped(let weekKey):
             return "Digest for \(weekKey) was already sent."
+        case .imapNotConfigured:
+            return "IMAP / SMTP settings or password are missing."
         }
     }
 }
@@ -20,6 +23,8 @@ public enum DigestPipelineError: Error, LocalizedError {
 public actor DigestPipeline {
     private let oauth: GoogleOAuthClient
     private let gmail: GmailAPIClient
+    private let imap: IMAPClient
+    private let smtp: SMTPClient
     private let historyStore: HistoryStore
     private let keychain: KeychainStore
     private let settingsStore: SettingsStore
@@ -27,12 +32,16 @@ public actor DigestPipeline {
     public init(
         oauth: GoogleOAuthClient = GoogleOAuthClient(),
         gmail: GmailAPIClient = GmailAPIClient(),
+        imap: IMAPClient = IMAPClient(),
+        smtp: SMTPClient = SMTPClient(),
         historyStore: HistoryStore = HistoryStore(),
         keychain: KeychainStore = KeychainStore(),
         settingsStore: SettingsStore = SettingsStore()
     ) {
         self.oauth = oauth
         self.gmail = gmail
+        self.imap = imap
+        self.smtp = smtp
         self.historyStore = historyStore
         self.keychain = keychain
         self.settingsStore = settingsStore
@@ -44,10 +53,12 @@ public actor DigestPipeline {
         preselectedCoverJPEG: Data? = nil,
         coverTitle: String? = nil,
         customTitle: String? = nil,
+        formatOverride: DigestFormat? = nil,
         sendToKindle: Bool = true,
         allowDuplicateWeek: Bool = false
     ) async throws -> DigestHistoryEntry {
         let now = Date()
+        let outputFormat = formatOverride ?? settings.format
         let trimmedCustomTitle = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = (trimmedCustomTitle?.isEmpty == false)
             ? trimmedCustomTitle!
@@ -60,7 +71,7 @@ public actor DigestPipeline {
                 let skipped = DigestHistoryEntry(
                     digestTitle: title,
                     weekKey: weekKey,
-                    format: settings.format,
+                    format: outputFormat,
                     articleCount: 0,
                     fileSizeBytes: 0,
                     status: .skippedDuplicate,
@@ -73,23 +84,51 @@ public actor DigestPipeline {
             }
         }
 
-        let keychainSecret = try? keychain.getString(for: .googleClientSecret)
-        let bundledSecret = (Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientSecret") as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let clientSecret = (keychainSecret?.isEmpty == false) ? keychainSecret : (bundledSecret?.isEmpty == false ? bundledSecret : nil)
-        let accessToken = try await oauth.validAccessToken(
-            clientID: settings.googleClientID,
-            clientSecret: clientSecret
-        )
-
         let rawArticles: [NewsletterArticle]
-        if let preselectedArticles {
-            rawArticles = preselectedArticles
-        } else {
-            rawArticles = try await gmail.fetchSubstackNewsletters(
-                accessToken: accessToken,
-                query: settings.effectiveGmailQuery
-            )
+        var gmailAccessToken: String? = nil
+        var imapPassword: String? = nil
+
+        switch settings.providerType {
+        case .gmail:
+            let bundledSecret = (Bundle.main.object(forInfoDictionaryKey: "GoogleOAuthClientSecret") as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let keychainSecret = try? keychain.getString(for: .googleClientSecret)
+            let clientSecret = (bundledSecret?.isEmpty == false) ? bundledSecret : (keychainSecret?.isEmpty == false ? keychainSecret : nil)
+
+            if preselectedArticles == nil || sendToKindle {
+                gmailAccessToken = try await oauth.validAccessToken(
+                    clientID: settings.googleClientID,
+                    clientSecret: clientSecret
+                )
+            }
+
+            if let preselectedArticles {
+                rawArticles = preselectedArticles
+            } else if let token = gmailAccessToken {
+                rawArticles = try await gmail.fetchSubstackNewsletters(
+                    accessToken: token,
+                    query: settings.effectiveGmailQuery
+                )
+            } else {
+                rawArticles = []
+            }
+
+        case .imapSmtp:
+            let storedPassword = (try? keychain.getString(for: .imapPassword)) ?? ""
+            imapPassword = storedPassword
+
+            if let preselectedArticles {
+                rawArticles = preselectedArticles
+            } else {
+                guard settings.imapConfig.isConfigured, !storedPassword.isEmpty else {
+                    throw DigestPipelineError.imapNotConfigured
+                }
+                rawArticles = try await imap.fetchNewsletters(
+                    config: settings.imapConfig,
+                    password: storedPassword,
+                    lookbackDays: settings.lookbackDays
+                )
+            }
         }
 
         let sentIDs = await historyStore.sentMessageIDs()
@@ -137,14 +176,14 @@ public actor DigestPipeline {
         )
 
         let compiledData: Data
-        switch settings.format {
+        switch outputFormat {
         case .epub:
-            compiledData = try EPUBBuilder.build(input: compilerInput)
+            compiledData = try await EPUBBuilder.buildAsync(input: compilerInput)
         case .pdf:
             compiledData = try PDFBuilder.build(input: compilerInput)
         }
 
-        let fileName = WeekRangeFormatter.fileName(for: title, format: settings.format)
+        let fileName = WeekRangeFormatter.fileName(for: title, format: outputFormat)
         let savedURL = try saveLocalCopy(data: compiledData, fileName: fileName)
 
         let sentMsgIDs = filteredArticles.map(\.id)
@@ -152,7 +191,7 @@ public actor DigestPipeline {
             let entry = DigestHistoryEntry(
                 digestTitle: title,
                 weekKey: weekKey,
-                format: settings.format,
+                format: outputFormat,
                 articleCount: filteredArticles.count,
                 fileSizeBytes: Int64(compiledData.count),
                 status: .exportedLocally,
@@ -166,23 +205,46 @@ public actor DigestPipeline {
         }
 
         do {
-            let tokens = await oauth.currentTokens()
-            let fromEmail = tokens?.email ?? settings.gmailAddress
-            _ = try await gmail.sendDigest(
-                accessToken: accessToken,
-                from: fromEmail,
-                to: settings.kindleEmail,
-                subject: title,
-                bodyText: "Attached is your \(title) (\(filteredArticles.count) Substack articles) compiled by KindleSubstack.",
-                attachmentData: compiledData,
-                attachmentFileName: fileName,
-                attachmentMIMEType: settings.format.mimeType
-            )
+            let bodyText = "Attached is your \(title) (\(filteredArticles.count) newsletter articles) compiled by Newsletters to Kindle."
+
+            switch settings.providerType {
+            case .gmail:
+                guard let accessToken = gmailAccessToken else {
+                    throw DigestPipelineError.noNewArticles
+                }
+                let tokens = await oauth.currentTokens()
+                let fromEmail = tokens?.email ?? settings.gmailAddress
+                _ = try await gmail.sendDigest(
+                    accessToken: accessToken,
+                    from: fromEmail,
+                    to: settings.kindleEmail,
+                    subject: title,
+                    bodyText: bodyText,
+                    attachmentData: compiledData,
+                    attachmentFileName: fileName,
+                    attachmentMIMEType: outputFormat.mimeType
+                )
+
+            case .imapSmtp:
+                guard let password = imapPassword, settings.imapConfig.isConfigured, !password.isEmpty else {
+                    throw DigestPipelineError.imapNotConfigured
+                }
+                try await smtp.sendDigest(
+                    config: settings.imapConfig,
+                    password: password,
+                    to: settings.kindleEmail,
+                    subject: title,
+                    bodyText: bodyText,
+                    attachmentData: compiledData,
+                    attachmentFileName: fileName,
+                    attachmentMIMEType: outputFormat.mimeType
+                )
+            }
 
             let entry = DigestHistoryEntry(
                 digestTitle: title,
                 weekKey: weekKey,
-                format: settings.format,
+                format: outputFormat,
                 articleCount: filteredArticles.count,
                 fileSizeBytes: Int64(compiledData.count),
                 status: .sent,
@@ -197,7 +259,7 @@ public actor DigestPipeline {
             let failedEntry = DigestHistoryEntry(
                 digestTitle: title,
                 weekKey: weekKey,
-                format: settings.format,
+                format: outputFormat,
                 articleCount: filteredArticles.count,
                 fileSizeBytes: Int64(compiledData.count),
                 status: .failed,
@@ -217,7 +279,6 @@ public actor DigestPipeline {
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("KindleSubstack/Digests", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        // Use a filesystem-safe copy name if needed, keeping exact title in EPUB/attachment
         let safeName = fileName.replacingOccurrences(of: ":", with: " -")
         let dest = dir.appendingPathComponent(safeName)
         try data.write(to: dest, options: .atomic)

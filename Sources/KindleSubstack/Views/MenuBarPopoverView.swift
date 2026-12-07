@@ -13,7 +13,7 @@ struct MenuBarPopoverView: View {
                     .font(.title2)
                     .foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("KindleSubstack")
+                    Text("Newsletters to Kindle")
                         .font(.headline)
                     Text(viewModel.currentDigestTitle)
                         .font(.caption)
@@ -22,9 +22,9 @@ struct MenuBarPopoverView: View {
                 }
                 Spacer()
                 Circle()
-                    .fill(viewModel.isGmailConnected ? Color.green : Color.orange)
+                    .fill(viewModel.isEmailConnected ? Color.green : Color.orange)
                     .frame(width: 8, height: 8)
-                    .help(viewModel.isGmailConnected ? "Gmail connected" : "Gmail disconnected")
+                    .help(viewModel.isEmailConnected ? "Email connected" : "Email not connected")
             }
 
             Divider()
@@ -83,7 +83,7 @@ struct MenuBarPopoverView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(viewModel.isBusy || !viewModel.isGmailConnected)
+            .disabled(viewModel.isBusy || !viewModel.isEmailConnected)
 
             Divider()
 
@@ -96,7 +96,7 @@ struct MenuBarPopoverView: View {
                 Button("Refresh") {
                     Task { await viewModel.refreshNewsletters() }
                 }
-                .disabled(viewModel.isBusy || !viewModel.isGmailConnected)
+                .disabled(viewModel.isBusy || !viewModel.isEmailConnected)
                 Spacer()
                 Button("Quit") {
                     NSApp.terminate(nil)

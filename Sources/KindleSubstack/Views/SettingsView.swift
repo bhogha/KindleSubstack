@@ -65,6 +65,14 @@ struct SettingsView: View {
                         Text("Presets:")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        Button("Gmail") {
+                            viewModel.settings.imapConfig.imapHost = "imap.gmail.com"
+                            viewModel.settings.imapConfig.imapPort = 993
+                            viewModel.settings.imapConfig.imapUseTLS = true
+                            viewModel.settings.imapConfig.smtpHost = "smtp.gmail.com"
+                            viewModel.settings.imapConfig.smtpPort = 465
+                            viewModel.settings.imapConfig.smtpUseTLS = true
+                        }
                         Button("iCloud") {
                             viewModel.settings.imapConfig.imapHost = "imap.mail.me.com"
                             viewModel.settings.imapConfig.imapPort = 993
@@ -99,6 +107,10 @@ struct SettingsView: View {
                         }
                     }
                     .controlSize(.small)
+
+                    Text("Most providers (Gmail, iCloud, Yahoo, Fastmail) require an App Password generated in your account's security settings rather than your regular login password. Note: personal Outlook.com accounts generally disable basic IMAP passwords.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
                     HStack {
                         TextField("IMAP Host", text: $viewModel.settings.imapConfig.imapHost, prompt: Text("imap.example.com"))
